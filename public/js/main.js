@@ -13,6 +13,10 @@ const GRAVITY = 20, JUMP_V = 7.2;
 const SEND_RATE = 1 / 30;
 
 // ============================================================ Bootstrap
+// Demo/bot mode (?demo=T or ?demo=CT): auto-joins and plays itself.
+// Used by test/capture-gif.js to record the README gameplay footage.
+const DEMO = new URLSearchParams(location.search).get('demo');
+
 const mapData = await (await fetch('/shared/map.json')).json();
 
 const scene = new THREE.Scene();
@@ -162,6 +166,7 @@ document.addEventListener('mousemove', (e) => {
 });
 
 document.addEventListener('pointerlockchange', () => {
+  if (DEMO) return; // bots keep input "locked" without a real pointer lock
   locked = document.pointerLockElement === renderer.domElement;
   if (!locked && !buyOpen) { mouseDown = mouseRDown = false; }
 });
@@ -595,7 +600,7 @@ function handleMessage(m) {
       for (const p of m.players) if (p.id !== me.id) addRemotePlayer(p);
       joined = true;
       document.getElementById('join').style.display = 'none';
-      renderer.domElement.requestPointerLock();
+      if (!DEMO) renderer.domElement.requestPointerLock();
       break;
     case 'joined': addRemotePlayer(m.player); addKillfeed(`${m.player.name} joined (${m.player.team})`); break;
     case 'left': removeRemotePlayer(m.id); break;
@@ -789,17 +794,99 @@ $('btnCT').onclick = () => doJoin('CT');
 $('btnAuto').onclick = () => doJoin('auto');
 $('nameInput').value = 'Player' + Math.floor(Math.random() * 999);
 
+// ============================================================ Demo bot (opt-in via ?demo=T|CT)
+// Plays a scripted-but-reactive match for footage capture. Never runs in normal play.
+let botBuyDone = false, botBurst = 0, botJumpT = 1.5;
+const botRay = new THREE.Raycaster();
+
+if (DEMO === 'T' || DEMO === 'CT') {
+  $('nameInput').value = new URLSearchParams(location.search).get('name') || 'Bot-' + DEMO;
+  locked = true;
+  doJoin(DEMO);
+}
+
+function demoBot(dt, tSec) {
+  if (phase === 'buy') {
+    if (!botBuyDone) {
+      botBuyDone = true;
+      const rifle = me.team === 'T' ? 'ak47' : 'm4a4';
+      net.send({ t: 'buy', w: me.money >= WEAPONS[rifle].price ? rifle : 'deagle' });
+      net.send({ t: 'buy', w: 'hegrenade' }); // server rejects if unaffordable
+    }
+    mouseDown = false;
+    return;
+  }
+  if (phase !== 'live' && phase !== 'end') { mouseDown = false; return; }
+  botBuyDone = false;
+  if (!me.alive) { mouseDown = false; return; }
+
+  keys['KeyW'] = keys['KeyA'] = keys['KeyD'] = false;
+
+  let enemy = null, best = Infinity;
+  for (const rp of remotePlayers.values()) {
+    if (!rp.alive || rp.team === me.team) continue;
+    const d = rp.group.position.distanceTo(me.pos);
+    if (d < best) { best = d; enemy = rp; }
+  }
+  if (!enemy) { me.yaw += dt * 0.8; mouseDown = false; return; }
+
+  const ep = enemy.group.position;
+  const eye = new THREE.Vector3(me.pos.x, me.pos.y + 1.5, me.pos.z);
+  const aim = new THREE.Vector3(ep.x, ep.y + 1.25, ep.z);
+  const toEnemy = aim.clone().sub(eye);
+  const dist = toEnemy.length();
+  botRay.set(eye, toEnemy.clone().normalize());
+  botRay.far = dist;
+  const blocked = botRay.intersectObjects(worldMeshes, false).length > 0;
+
+  const turnTo = (targetYaw, rate) => {
+    let d = targetYaw - me.yaw;
+    while (d > Math.PI) d -= 2 * Math.PI;
+    while (d < -Math.PI) d += 2 * Math.PI;
+    me.yaw += d * Math.min(1, dt * rate);
+    return Math.abs(d);
+  };
+
+  if (!blocked) {
+    // Engage: face the enemy, strafe, fire in bursts
+    const off = turnTo(Math.atan2(-(ep.x - me.pos.x), -(ep.z - me.pos.z)), 6);
+    const targetPitch = Math.atan2(aim.y - eye.y, Math.hypot(ep.x - eye.x, ep.z - eye.z));
+    me.pitch += (targetPitch - me.pitch) * Math.min(1, dt * 6);
+    if (off < 0.12) {
+      botBurst -= dt;
+      if (botBurst <= 0) botBurst = 0.95;
+      mouseDown = botBurst > 0.35;
+    } else mouseDown = false;
+    if (dist > 14) keys['KeyW'] = true;
+    keys[Math.sin(tSec * 1.6) > 0 ? 'KeyD' : 'KeyA'] = true;
+    if (me.grenades > 0 && dist > 16 && Math.random() < dt * 0.2) throwGrenade();
+  } else {
+    // Advance: head for the mid doorway first, then the enemy
+    mouseDown = false;
+    const goal = Math.abs(me.pos.x) > 3 ? { x: 0, z: 2 } : { x: ep.x, z: ep.z };
+    turnTo(Math.atan2(-(goal.x - me.pos.x), -(goal.z - me.pos.z)), 5);
+    me.pitch *= 1 - Math.min(1, dt * 5);
+    keys['KeyW'] = true;
+    botJumpT -= dt;
+    if (botJumpT <= 0) {
+      botJumpT = 2 + Math.random() * 2;
+      keys['Space'] = true;
+      setTimeout(() => { keys['Space'] = false; }, 150);
+    }
+  }
+}
+
 // ============================================================ Main loop
 let lastT = performance.now();
 let sendAccum = 0;
 
-function loop() {
-  requestAnimationFrame(loop);
+function tick() {
   const t = performance.now();
   const dt = Math.min(0.05, (t - lastT) / 1000);
   lastT = t;
 
   if (joined) {
+    if (DEMO) demoBot(dt, t / 1000);
     updateMovement(dt);
 
     // Reload progress
@@ -839,6 +926,19 @@ function loop() {
     updateHUD();
   }
 
+  // State probe for the capture script (harmless in normal play)
+  if (DEMO) window.__cs = { joined, phase, scores, alive: me.alive };
+
   renderer.render(scene, camera);
 }
-loop();
+
+function loop() {
+  requestAnimationFrame(loop);
+  tick();
+}
+
+// Occluded/background tabs get no requestAnimationFrame, which would freeze a
+// demo bot running in a non-focused tab — so demo mode ticks on a timer instead
+// (the capture script disables the browser's background timer throttling).
+if (DEMO) setInterval(tick, 1000 / 30);
+else loop();

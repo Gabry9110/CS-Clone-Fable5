@@ -345,6 +345,10 @@ setInterval(() => {
   for (const g of [...grenades.values()]) simGrenade(g, dt);
 
   // Phase timers
+  if (phase === PHASE.WAITING) {
+    const c = teamCounts();
+    if (c.t > 0 && c.ct > 0) startRound(); // heal stuck-waiting with both teams present
+  }
   if (phase === PHASE.BUY && t >= phaseEnds) goLive();
   else if (phase === PHASE.LIVE && t >= phaseEnds) endRound('CT', 'Time ran out');
   else if (phase === PHASE.END && t >= phaseEnds) {

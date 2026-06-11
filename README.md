@@ -1,5 +1,11 @@
 # CS-Clone
 
+![Gameplay](docs/gameplay.gif)
+
+*Actual gameplay: two AI bots (opt-in `?demo=` mode) fighting over mid — Desert Eagle
+duel, HE grenade explosion, kill feed and round win. Recorded by the model itself in
+headless Brave; see "The test" below.*
+
 > **⚡ This project is a one-shot test of Anthropic's Claude Fable 5 model** (`claude-fable-5`,
 > running in Claude Code). The entire game — server, client, procedural assets, tests and
 > this README — was written by the model in a single session from the single prompt below,
@@ -39,6 +45,29 @@ them (see *Documented simplifications* at the bottom) — e.g. movement is
 client-authoritative and bullets are hitscan (as in real CS) while grenades get full
 server-side ballistics. Total dependency footprint: two MIT npm packages.
 
+### Follow-up (second prompt)
+
+The gameplay GIF above, the Windows `run.ps1` launcher and the Node.js checks in both
+launch scripts came from a **second prompt** ("add a GIF with gameplay footage, a
+PowerShell run script, and Node.js checks in both scripts"), which took about
+**40 minutes** — most of it spent getting the footage. To record it, the model:
+
+1. Added an **opt-in** demo mode (`?demo=T|CT` URL parameter — completely inert in
+   normal play) where a bot buys weapons, navigates the mid chokepoint, aims with
+   line-of-sight checks, fires in bursts, strafes and throws grenades.
+2. Wrote `test/capture-gif.js`: launches headless Brave (flatpak) with software WebGL,
+   connects two bot tabs via puppeteer-core, waits out round 1 so the bots have money
+   for gear, captures ~290 frames at 20 fps from one bot's POV, and assembles the GIF
+   with ffmpeg palette encoding.
+3. Debugged two real issues along the way: browsers freeze `requestAnimationFrame` in
+   background tabs (the unfocused bot stood at spawn until the game loop was switched
+   to a timer in demo mode), and a server bug where a round never restarted if the
+   server entered the waiting state with both teams already connected — found because
+   the first recording attempt hit exactly that state, and fixed in `server.js`.
+
+The footage is a genuine multiplayer match: two browser clients, WebSocket server,
+server-validated damage, economy and round flow — nothing staged.
+
 ---
 
 A from-scratch, Counter-Strike-style multiplayer first-person shooter. Browser client
@@ -57,14 +86,23 @@ are bundled, so no attribution is required (see *External models* below if you a
 
 Nothing else. No engine editor, no paid tools.
 
+*Dev-only (not needed to play):* regenerating the README GIF with
+`test/capture-gif.js` additionally uses `puppeteer-core` (installed as a
+devDependency), `ffmpeg`, and any Chromium-based browser (defaults to the Brave
+flatpak; override with `BROWSER_CMD`).
+
 ## Run
 
 ```sh
-./run.sh            # installs deps on first run, then starts the server
+./run.sh            # Linux/macOS: installs deps on first run, then starts the server
+.\run.ps1           # Windows (PowerShell)
 # or manually:
 npm install
 npm start
 ```
+
+Both launch scripts check that Node.js is installed and install the npm
+dependencies automatically on first run.
 
 Then open **http://localhost:8087** in *two or more* browser windows/machines.
 Put at least one player on each team — the first round starts automatically.
@@ -131,6 +169,8 @@ public/js/main.js    Renderer, FPS controller, AABB movement collision, shooting
 public/js/weapons.js Weapon stats (mirrored damage table in server.js)
 public/js/assets.js  Procedural textures & character models, glTF/OBJ loading
 public/js/audio.js   Procedural sound synthesis + positional playback
+test/smoke.js        Headless 2-player integration test (25 checks)
+test/capture-gif.js  Dev-only: records the README GIF via the ?demo bot mode
 ```
 
 ### Documented simplifications

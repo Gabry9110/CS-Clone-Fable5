@@ -15,7 +15,7 @@ function makeClient(name, team) {
   c.ws.on('message', (raw) => {
     const m = JSON.parse(raw);
     c.msgs.push(m);
-    if (m.t === 'init') { c.id = m.id; c.money = m.money; }
+    if (m.t === 'init') { c.id = m.id; c.money = m.money; c.scores0 = m.scores; }
     if (m.t === 'spawn') c.pos = m.p;
     if (m.t === 'round') c.phase = m.phase;
     if (m.t === 'dmg') c.hp = m.hp;
@@ -81,7 +81,7 @@ check(a.got('money').some(m => m.money === 100 + 300), 'kill reward $300');
 await sleep(300);
 const roundEnd = a.got('round').find(m => m.phase === 'end');
 check(roundEnd && roundEnd.winner === 'T', `round ended, T wins (${roundEnd && roundEnd.reason})`);
-check(roundEnd.scores.T === 1, 'team score incremented');
+check(roundEnd.scores.T === a.scores0.T + 1, 'team score incremented');
 
 // Wait for next round (end = 5s), then test grenade
 log('waiting for next round...');
