@@ -1,0 +1,13 @@
+{
+  "name": "cs-clone",
+  "version": "1.0.0",
+  "description": "A Counter-Strike-style multiplayer FPS built from scratch with Three.js + Node.js WebSockets",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "three": "^0.160.0",
+    "ws": "^8.16.0"
+  }
+}

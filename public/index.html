@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CS-Clone</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #111; font-family: 'Segoe UI', Arial, sans-serif; user-select: none; }
+  canvas { display: block; }
+  #ui { position: fixed; inset: 0; pointer-events: none; color: #eee; }
+
+  /* Join screen */
+  #join { position: fixed; inset: 0; background: radial-gradient(circle at 50% 40%, #2a3340, #0c0f14 75%);
+          display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; pointer-events: all; z-index: 50; }
+  #join h1 { color: #e8b23a; letter-spacing: 4px; font-size: 44px; }
+  #join p { color: #99a; }
+  #join input { padding: 10px 14px; font-size: 18px; background: #1a2230; border: 1px solid #3a4a60; color: #fff; border-radius: 4px; width: 260px; text-align: center; }
+  .teamBtns { display: flex; gap: 12px; }
+  .teamBtns button { padding: 12px 22px; font-size: 17px; border: 1px solid #555; border-radius: 4px; cursor: pointer; color: #fff; }
+  #btnT { background: #6e4a1f; } #btnCT { background: #1f3f6e; } #btnAuto { background: #333; }
+  .teamBtns button:hover { filter: brightness(1.3); }
+  #controlsHint { font-size: 13px; color: #778; max-width: 520px; text-align: center; line-height: 1.7; }
+
+  /* HUD */
+  #crosshair { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: #4f4; font-size: 0; }
+  #crosshair span { position: absolute; background: #5f5; box-shadow: 0 0 2px #000; }
+  #ch-t { width: 2px; height: 7px; left: -1px; top: -12px; } #ch-b { width: 2px; height: 7px; left: -1px; top: 5px; }
+  #ch-l { width: 7px; height: 2px; left: -12px; top: -1px; } #ch-r { width: 7px; height: 2px; left: 5px; top: -1px; }
+  #hitmarker { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%) rotate(45deg); color: #fff; font-size: 22px; opacity: 0; font-weight: bold; }
+
+  #bottomHud { position: absolute; bottom: 14px; left: 0; right: 0; display: flex; justify-content: space-between; padding: 0 26px; align-items: flex-end; }
+  .hudBox { background: rgba(10,14,20,0.55); border-radius: 6px; padding: 8px 16px; font-size: 26px; font-weight: bold; text-shadow: 1px 1px 2px #000; }
+  #hpBox { color: #e8b23a; } #hp.low { color: #e33; }
+  #moneyBox { color: #8c5; font-size: 20px; position: absolute; left: 26px; bottom: 70px; }
+  #ammoBox { color: #ddd; text-align: right; }
+  #weaponName { font-size: 13px; color: #aab; font-weight: normal; }
+
+  #topHud { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); text-align: center; }
+  #timer { font-size: 24px; font-weight: bold; background: rgba(10,14,20,0.55); padding: 4px 18px; border-radius: 6px; }
+  #teamScores { font-size: 15px; margin-top: 4px; }
+  #teamScores .t { color: #e8a33a; } #teamScores .ct { color: #6aa9ff; }
+  #phaseMsg { position: absolute; top: 90px; left: 50%; transform: translateX(-50%); font-size: 22px; color: #ffd866; text-shadow: 1px 1px 3px #000; white-space: nowrap; }
+
+  #killfeed { position: absolute; top: 12px; right: 14px; text-align: right; font-size: 14px; }
+  #killfeed div { background: rgba(10,14,20,0.6); margin-bottom: 4px; padding: 3px 10px; border-radius: 4px; }
+  .kf-t { color: #e8a33a; } .kf-ct { color: #6aa9ff; }
+
+  #buyHint { position: absolute; bottom: 120px; left: 50%; transform: translateX(-50%); color: #9c8; font-size: 15px; display: none; }
+  #deadMsg { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column;
+             background: rgba(60,0,0,0.25); font-size: 34px; color: #f55; text-shadow: 2px 2px 4px #000; }
+  #deadMsg small { font-size: 16px; color: #ccc; margin-top: 8px; }
+
+  /* Buy menu */
+  #buyMenu { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); background: rgba(12,16,24,0.92);
+             border: 1px solid #3a4a60; border-radius: 8px; padding: 20px 30px; display: none; pointer-events: all; min-width: 360px; }
+  #buyMenu h2 { color: #e8b23a; margin-bottom: 12px; font-size: 20px; }
+  #buyMenu .item { display: flex; justify-content: space-between; padding: 8px 12px; margin: 4px 0; background: #1a2230;
+                   border-radius: 4px; cursor: pointer; font-size: 16px; }
+  #buyMenu .item:hover { background: #2a3a55; }
+  #buyMenu .item .price { color: #8c5; }
+  #buyMenu .key { color: #888; margin-right: 10px; }
+
+  /* Scoreboard */
+  #scoreboard { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); background: rgba(12,16,24,0.92);
+                border: 1px solid #3a4a60; border-radius: 8px; padding: 18px 28px; display: none; min-width: 480px; }
+  #scoreboard h3 { margin: 10px 0 4px; } #scoreboard h3.t { color: #e8a33a; } #scoreboard h3.ct { color: #6aa9ff; }
+  #scoreboard table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  #scoreboard td, #scoreboard th { padding: 3px 10px; text-align: left; }
+  #scoreboard th { color: #889; font-weight: normal; font-size: 12px; }
+  #scoreboard tr.dead td { color: #777; }
+  #scoreboard tr.me td:first-child { color: #ffd866; }
+
+  #scopeOverlay { position: absolute; inset: 0; display: none; background: radial-gradient(circle at 50% 50%, transparent 24%, #000 25.5%); }
+  #scopeOverlay::before, #scopeOverlay::after { content: ''; position: absolute; background: rgba(0,0,0,0.85); }
+  #scopeOverlay::before { left: 0; right: 0; top: 50%; height: 1px; }
+  #scopeOverlay::after { top: 0; bottom: 0; left: 50%; width: 1px; }
+
+  #dmgFlash { position: absolute; inset: 0; background: radial-gradient(circle, transparent 40%, rgba(255,0,0,0.45)); opacity: 0; transition: opacity 0.4s; }
+</style>
+</head>
+<body>
+<div id="join">
+  <h1>CS&#8209;CLONE</h1>
+  <p>A from-scratch Counter-Strike-style multiplayer FPS</p>
+  <input id="nameInput" maxlength="16" placeholder="Your name" value="">
+  <div class="teamBtns">
+    <button id="btnT">Terrorists</button>
+    <button id="btnAuto">Auto</button>
+    <button id="btnCT">Counter&#8209;Terrorists</button>
+  </div>
+  <div id="controlsHint">
+    WASD move &middot; Mouse aim &middot; LMB fire &middot; RMB aim/scope &middot; Space jump &middot; Ctrl crouch &middot; Shift walk (silent)<br>
+    R reload &middot; B buy menu (in buy zone) &middot; G throw grenade &middot; 1/2/3 weapons &middot; Tab scoreboard
+  </div>
+  <p id="joinStatus" style="color:#e66"></p>
+</div>
+
+<div id="ui">
+  <div id="dmgFlash"></div>
+  <div id="scopeOverlay"></div>
+  <div id="crosshair"><span id="ch-t"></span><span id="ch-b"></span><span id="ch-l"></span><span id="ch-r"></span></div>
+  <div id="hitmarker">+</div>
+  <div id="topHud">
+    <div id="timer">--:--</div>
+    <div id="teamScores"><span class="t">T 0</span> &nbsp;:&nbsp; <span class="ct">0 CT</span></div>
+  </div>
+  <div id="phaseMsg"></div>
+  <div id="killfeed"></div>
+  <div id="buyHint">Press <b>B</b> to buy</div>
+  <div id="bottomHud">
+    <div class="hudBox" id="hpBox">&#10010; <span id="hp">100</span></div>
+    <div class="hudBox" id="ammoBox"><span id="ammo">-- / --</span><div id="weaponName">Knife</div></div>
+  </div>
+  <div class="hudBox" id="moneyBox">$ <span id="money">800</span></div>
+  <div id="deadMsg"><div>YOU ARE DEAD</div><small>Respawning next round...</small></div>
+  <div id="buyMenu">
+    <h2>Buy Equipment &mdash; $<span id="buyMoney">0</span></h2>
+    <div id="buyItems"></div>
+    <div style="color:#778;font-size:13px;margin-top:10px">Press B or Esc to close</div>
+  </div>
+  <div id="scoreboard">
+    <div style="text-align:center;font-size:18px" id="sbScore"></div>
+    <h3 class="t">Terrorists</h3>
+    <table><thead><tr><th style="width:50%">Player</th><th>K</th><th>D</th><th>HP</th></tr></thead><tbody id="sbT"></tbody></table>
+    <h3 class="ct">Counter-Terrorists</h3>
+    <table><thead><tr><th style="width:50%">Player</th><th>K</th><th>D</th><th>HP</th></tr></thead><tbody id="sbCT"></tbody></table>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "/vendor/three.module.js",
+    "three/addons/": "/vendor/addons/"
+  }
+}
+</script>
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>
